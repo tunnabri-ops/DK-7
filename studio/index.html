@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DK-7 — photo of a page in, clean scan out</title>
+<style>
+  :root { color-scheme: light dark; --ink:#1a1d21; --paper:#f7f5f0; --card:#fff; --line:#ddd6c9; --accent:#b4451f; }
+  @media (prefers-color-scheme: dark) { :root { --ink:#ece7dd; --paper:#17181a; --card:#202226; --line:#34363b; --accent:#e07a4e; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.5 system-ui, sans-serif; background:var(--paper); color:var(--ink); }
+  main { max-width: 1100px; margin: 0 auto; padding: 28px 20px 60px; }
+  h1 { font-size: 30px; margin: 0 0 4px; letter-spacing: .02em; }
+  h1 span { color: var(--accent); }
+  .sub { margin: 0 0 22px; opacity: .75; }
+  .controls { display:flex; flex-wrap:wrap; gap:14px; align-items:end; background:var(--card);
+    border:1px solid var(--line); border-radius:12px; padding:16px; margin-bottom:18px; }
+  label { display:flex; flex-direction:column; gap:4px; font-size:13px; font-weight:600; }
+  select, input[type=range] { accent-color: var(--accent); }
+  button { background:var(--accent); color:#fff; border:0; border-radius:8px; padding:9px 16px;
+    font-weight:600; cursor:pointer; }
+  button[disabled] { opacity:.45; cursor:default; }
+  .check { flex-direction:row; align-items:center; gap:6px; padding-bottom:8px; }
+  .panes { display:grid; grid-template-columns:1fr 1fr; gap:18px; }
+  @media (max-width: 760px) { .panes { grid-template-columns:1fr; } }
+  figure { margin:0; background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px; }
+  figcaption { font-size:13px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; opacity:.65; margin-bottom:8px; }
+  canvas { width:100%; height:auto; display:block; background:#fff; border-radius:6px; }
+  #report { white-space:pre-wrap; font:13px/1.6 ui-monospace, monospace; background:var(--card);
+    border:1px solid var(--line); border-radius:12px; padding:14px 16px; margin-top:18px; min-height:44px; }
+  .drop { border:2px dashed var(--line); border-radius:12px; padding:26px; text-align:center; margin-bottom:18px; }
+  .drop.over { border-color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <h1>DK<span>-7</span></h1>
+  <p class="sub">Photo of a page in, clean scan out. Lighting flattened, skew corrected,
+  margins trimmed — entirely in your browser. Nothing is uploaded.</p>
+
+  <div class="drop" id="drop">
+    Drop a photo of a document here, or <label style="display:inline"><input type="file" id="file" accept="image/*"></label>
+  </div>
+
+  <div class="controls">
+    <label>Mode
+      <select id="mode">
+        <option value="bw" selected>Black &amp; white</option>
+        <option value="gray">Grayscale</option>
+        <option value="soft">Soft (lighting only)</option>
+      </select>
+    </label>
+    <label>Ink sensitivity <span id="offsetVal">12</span>
+      <input type="range" id="offset" min="2" max="40" value="12">
+    </label>
+    <label class="check"><input type="checkbox" id="deskew" checked> Deskew</label>
+    <label class="check"><input type="checkbox" id="crop" checked> Auto-crop</label>
+    <button id="download" disabled>Download PNG</button>
+  </div>
+
+  <div class="panes">
+    <figure><figcaption>Original</figcaption><canvas id="before" width="640" height="420"></canvas></figure>
+    <figure><figcaption>Restored</figcaption><canvas id="after" width="640" height="420"></canvas></figure>
+  </div>
+  <div id="report">Waiting for an image.</div>
+</main>
+<script src="/scan.js"></script>
+<script>
+(function () {
+  var original = null;
+  var els = {};
+  ['drop','file','mode','offset','offsetVal','deskew','crop','download','before','after','report']
+    .forEach(function (id) { els[id] = document.getElementById(id); });
+
+  function draw(canvas, image) {
+    canvas.width = image.width; canvas.height = image.height;
+    canvas.getContext('2d').putImageData(
+      new ImageData(new Uint8ClampedArray(image.data), image.width, image.height), 0, 0);
+  }
+
+  function run() {
+    if (!original) return;
+    var t0 = performance.now();
+    var result = DK7.restore(original, {
+      mode: els.mode.value,
+      offset: Number(els.offset.value),
+      deskew: els.deskew.checked,
+      crop: els.crop.checked
+    });
+    draw(els.after, result.image);
+    els.download.disabled = false;
+    var r = result.report;
+    els.report.textContent =
+      'input ' + r.inputSize.join('x') + ' -> output ' + r.outputSize.join('x') +
+      ' · skew corrected ' + r.skewCorrectedDegrees + '°' +
+      ' · lighting unevenness ' + r.unevennessPct + '%' +
+      ' · ink coverage ' + r.inkCoveragePct + '%' +
+      ' · ' + Math.round(performance.now() - t0) + ' ms' +
+      (r.issues.length ? '\nnotes: ' + r.issues.join('; ') : '');
+  }
+
+  function load(file) {
+    if (!file) return;
+    var url = URL.createObjectURL(file);
+    var img = new Image();
+    img.onload = function () {
+      var scale = Math.min(1, 2200 / Math.max(img.width, img.height));
+      var canvas = document.createElement('canvas');
+      canvas.width = Math.round(img.width * scale);
+      canvas.height = Math.round(img.height * scale);
+      var ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      var data = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      original = { width: data.width, height: data.height, data: data.data };
+      draw(els.before, original);
+      URL.revokeObjectURL(url);
+      run();
+    };
+    img.src = url;
+  }
+
+  els.file.addEventListener('change', function () { load(els.file.files[0]); });
+  ['dragover','dragleave','drop'].forEach(function (name) {
+    els.drop.addEventListener(name, function (e) {
+      e.preventDefault();
+      els.drop.classList.toggle('over', name === 'dragover');
+      if (name === 'drop') load(e.dataTransfer.files[0]);
+    });
+  });
+  ['mode','deskew','crop'].forEach(function (id) { els[id].addEventListener('change', run); });
+  els.offset.addEventListener('input', function () {
+    els.offsetVal.textContent = els.offset.value; run();
+  });
+  els.download.addEventListener('click', function () {
+    var a = document.createElement('a');
+    a.download = 'dk7-scan.png';
+    a.href = els.after.toDataURL('image/png');
+    a.click();
+  });
+})();
+</script>
+</body>
+</html>
