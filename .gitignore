@@ -1,0 +1,4 @@
+node_modules/
+*.log
+sample.pgm
+restored.png
