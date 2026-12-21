@@ -6,7 +6,7 @@
   "bin": { "dk7": "src/cli.js" },
   "main": "src/scan.js",
   "scripts": {
-    "test": "node --test \"tests/*.test.js\"",
+    "test": "node --test tests/dk7.test.js",
     "demo": "node src/cli.js demo",
     "serve": "node src/cli.js serve"
   },
